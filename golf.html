@@ -340,6 +340,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
     <div id="hcpHandicapView">
       <div class="hcp-num-row"><span class="hcp-num" id="hcpNum">—</span><span class="hcp-tier" id="hcpTier"></span></div>
       <div class="hcp-note" id="hcpNote"></div>
+      <div class="hcp-note" id="hcpCombined"></div>
     </div>
     <div id="hcpScoresView" hidden>
       <div class="hcp-num-row"><span class="hcp-num" id="scoresNum">—</span><span class="hcp-tier" id="scoresTier"></span></div>
@@ -347,6 +348,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
     </div>
     <div class="hcp-range" id="hcpRange">
       <button type="button" data-r="1m">Last month</button>
+      <button type="button" data-r="3m">Last 3mo</button>
       <button type="button" data-r="6m">Last 6mo</button>
       <button type="button" data-r="all" class="active">All time</button>
     </div>
@@ -629,6 +631,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
   function rangeStartDate() {
     const d = new Date();
     if (hcpRange === '6m') d.setMonth(d.getMonth() - 6);
+    else if (hcpRange === '3m') d.setMonth(d.getMonth() - 3);
     else if (hcpRange === '1m') d.setMonth(d.getMonth() - 1);
     else return null;
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -638,28 +641,37 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
     document.getElementById('hcpScoresView').hidden = hcpMode !== 'scores';
     if (hcpMode === 'scores') { renderScoresSection(); return; }
 
-    const rounds = filteredByHoles(allGolfRounds());
+    // The headline, the combined line and the chart all use only rounds
+    // inside the selected period (Last month / 3mo / 6mo / All time), so
+    // each period reads as its own handicap.
+    const start = rangeStartDate();
+    const inPeriod = start ? allGolfRounds().filter(r => (r.date || '') >= start) : allGolfRounds();
+    const periodLabel = { '1m': ' in the last month', '3m': ' in the last 3 months', '6m': ' in the last 6 months' }[hcpRange] || '';
+    const rounds = filteredByHoles(inPeriod);
     const h = computeHandicapIndex(rounds);
     document.getElementById('hcpNum').textContent = h == null ? '—' : h;
     const tierEl = document.getElementById('hcpTier');
     if (h == null) { tierEl.style.display = 'none'; } else { tierEl.style.display = 'inline-block'; tierEl.textContent = tierFor(h); }
     document.getElementById('hcpNote').textContent = h == null
-      ? (rounds.length) + '/3 ' + holesFilter + '-hole rounds needed for an estimate.'
-      : 'Best 8 of your last 20 ' + holesFilter + '-hole rounds — not an official WHS index.';
+      ? (rounds.length) + '/3 ' + holesFilter + '-hole rounds' + periodLabel + ' needed for an estimate.'
+      : 'Best 8 of your last 20 ' + holesFilter + '-hole rounds' + periodLabel + ' — not an official WHS index.';
 
-    // Rolling handicap over time: recompute the index using only rounds
-    // known up to each point (within this hole-count), so the chart
-    // shows genuine improvement rather than raw differential noise.
+    // Rough combined figure across both lengths — computeHandicapIndex
+    // already doubles 9-hole differentials to an 18-hole equivalent.
+    const combined = computeHandicapIndex(inPeriod);
+    document.getElementById('hcpCombined').textContent = combined == null
+      ? '9 & 18 combined: needs 3 rounds' + periodLabel + '.'
+      : '9 & 18 combined: ' + combined + ' (' + inPeriod.filter(r => typeof r.differential === 'number').length + ' rounds' + periodLabel + ').';
+
+    // Rolling handicap within the period, so the chart ends on the
+    // headline number above.
     const chrono = rounds.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.ts || 0) - (b.ts || 0));
-    const start = rangeStartDate();
     const series = [];
     for (let i = 0; i < chrono.length; i++) {
-      const upTo = chrono.slice(0, i + 1);
-      const idx = computeHandicapIndex(upTo);
+      const idx = computeHandicapIndex(chrono.slice(0, i + 1));
       if (idx != null) series.push({ date: chrono[i].date, v: idx });
     }
-    const scoped = start ? series.filter(p => p.date >= start) : series;
-    renderTrendChart('hcpChartSvg', scoped, 'var(--accent)', 'hcp');
+    renderTrendChart('hcpChartSvg', series, 'var(--accent)', 'hcp');
   }
 
   // Scores view: same 9/18-hole scoping as the Handicap view (the top
