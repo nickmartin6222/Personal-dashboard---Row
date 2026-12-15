@@ -87,7 +87,11 @@ function resetProcessed() {
 // enough that the difference is never actually noticeable.)
 function checkGolfshotEmails() {
   const processed = loadProcessed_();
-  const threads = GmailApp.search(GOLFSHOT_SEARCH + ' newer_than:3d');
+  // 14 days, not 3: a round whose sends keep failing (e.g. the script
+  // losing Gmail authorization) keeps getting retried for two weeks
+  // instead of silently falling out of view after 3 days. Already-sent
+  // messages are skipped via the processed-id list, so this costs nothing.
+  const threads = GmailApp.search(GOLFSHOT_SEARCH + ' newer_than:14d');
   let sent = 0;
 
   threads.forEach(thread => {

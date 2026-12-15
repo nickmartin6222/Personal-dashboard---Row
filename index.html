@@ -1143,7 +1143,9 @@ body::after {
     if (typeof initCloudSync !== 'function') return;
     initCloudSync({
       appKey: 'golf',
-      syncedKeys: ['golf:rounds', 'golf:courses', 'golf:courseImages', 'golf:favoriteCourses'],
+      // Display-only here — never push golf data from the home page, or a
+      // stale tab can overwrite a round imported since it last pulled.
+      pullOnlyKeys: ['golf:rounds', 'golf:courses', 'golf:courseImages', 'golf:favoriteCourses'],
       onApplied: function () { window.dispatchEvent(new Event('storage')); }
     });
   });
