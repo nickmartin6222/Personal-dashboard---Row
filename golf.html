@@ -498,11 +498,13 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
   // a smaller, not-comparable number just because half as many holes went
   // into each round. 18-hole rounds need no scaling — their differential
   // is already 18-hole-native.
-  function computeHandicapIndex(rounds) {
+  // minRounds: 3 for a normal estimate; the period views pass 1 so a short
+  // period with only 1-2 rounds still shows a (very rough) number.
+  function computeHandicapIndex(rounds, minRounds) {
     const withDiff = rounds.slice()
       .filter(r => typeof r.differential === 'number')
       .sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.ts || 0) - (b.ts || 0));
-    if (withDiff.length < 3) return null;
+    if (withDiff.length < (minRounds || 3)) return null;
     const last20 = withDiff.slice(-20).map(r => (r.holes || 18) === 9 ? r.differential * 2 : r.differential);
     const best = last20.slice().sort((a, b) => a - b).slice(0, Math.min(8, last20.length));
     return Math.round((best.reduce((a, b) => a + b, 0) / best.length) * 10) / 10;
@@ -648,19 +650,21 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
     const inPeriod = start ? allGolfRounds().filter(r => (r.date || '') >= start) : allGolfRounds();
     const periodLabel = { '1m': ' in the last month', '3m': ' in the last 3 months', '6m': ' in the last 6 months' }[hcpRange] || '';
     const rounds = filteredByHoles(inPeriod);
-    const h = computeHandicapIndex(rounds);
+    const h = computeHandicapIndex(rounds, 1);
+    const nRounds = rounds.filter(r => typeof r.differential === 'number').length;
+    const roughNote = nRounds < 3 ? ' Only ' + nRounds + ' round' + (nRounds === 1 ? '' : 's') + ', so treat this as very rough.' : '';
     document.getElementById('hcpNum').textContent = h == null ? '—' : h;
     const tierEl = document.getElementById('hcpTier');
     if (h == null) { tierEl.style.display = 'none'; } else { tierEl.style.display = 'inline-block'; tierEl.textContent = tierFor(h); }
     document.getElementById('hcpNote').textContent = h == null
-      ? (rounds.length) + '/3 ' + holesFilter + '-hole rounds' + periodLabel + ' needed for an estimate.'
-      : 'Best 8 of your last 20 ' + holesFilter + '-hole rounds' + periodLabel + ' — not an official WHS index.';
+      ? 'No ' + holesFilter + '-hole rounds' + periodLabel + ' yet.'
+      : 'Best 8 of your last 20 ' + holesFilter + '-hole rounds' + periodLabel + ' — not an official WHS index.' + roughNote;
 
     // Rough combined figure across both lengths — computeHandicapIndex
     // already doubles 9-hole differentials to an 18-hole equivalent.
-    const combined = computeHandicapIndex(inPeriod);
+    const combined = computeHandicapIndex(inPeriod, 1);
     document.getElementById('hcpCombined').textContent = combined == null
-      ? '9 & 18 combined: needs 3 rounds' + periodLabel + '.'
+      ? '9 & 18 combined: no rounds' + periodLabel + '.'
       : '9 & 18 combined: ' + combined + ' (' + inPeriod.filter(r => typeof r.differential === 'number').length + ' rounds' + periodLabel + ').';
 
     // Rolling handicap within the period, so the chart ends on the
@@ -668,7 +672,7 @@ main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 90px; padding-top: 
     const chrono = rounds.slice().sort((a, b) => (a.date || '').localeCompare(b.date || '') || (a.ts || 0) - (b.ts || 0));
     const series = [];
     for (let i = 0; i < chrono.length; i++) {
-      const idx = computeHandicapIndex(chrono.slice(0, i + 1));
+      const idx = computeHandicapIndex(chrono.slice(0, i + 1), 1);
       if (idx != null) series.push({ date: chrono[i].date, v: idx });
     }
     renderTrendChart('hcpChartSvg', series, 'var(--accent)', 'hcp');
