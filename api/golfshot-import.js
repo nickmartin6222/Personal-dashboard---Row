@@ -84,7 +84,11 @@ function isExcludedRound(date, course) {
 function stripFabricatedHalf(extracted) {
   const holes = Array.isArray(extracted.holes) ? extracted.holes : [];
   if (extracted.holesPlayed !== 18 || holes.length < 18) return;
-  const isFabricated = half => half.length === 9 && half.every(h => (h.putts || 0) === 0 && h.score === h.par && !h.gir);
+  // No putts and no GIR on all 9 holes = invented. Scores are NOT checked:
+  // Gemini has also invented plausible non-par scores (2026-11-13 Ivanhoe,
+  // a back-9 round stored as a 72 over 18). Only applied when the other
+  // half has real putts, so a round genuinely logged without putts is kept.
+  const isFabricated = half => half.length === 9 && half.every(h => (h.putts || 0) === 0 && !h.gir);
   const front = holes.filter(h => h.hole <= 9);
   const back = holes.filter(h => h.hole > 9);
   let real = null;
